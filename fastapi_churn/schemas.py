@@ -1,26 +1,50 @@
 """Схемы данных для задачи churn."""
 
-from pydantic import BaseModel
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Amount = Annotated[float, Field(ge=0, allow_inf_nan=False)]
+Count = Annotated[int, Field(ge=0)]
+Flag = Annotated[int, Field(ge=0, le=1)]
+Region = Literal["europe", "asia", "america", "africa"]
+Device = Literal["mobile", "desktop", "tablet"]
+Payment = Literal["card", "paypal", "crypto"]
 
 
 class FeatureVectorChurn(BaseModel):
     """Признаки клиента, вход для предсказания."""
 
-    monthly_fee: float
-    usage_hours: float
-    support_requests: int
-    account_age_months: int
-    failed_payments: int
-    region: str
-    device_type: str
-    payment_method: str
-    autopay_enabled: int
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    monthly_fee: Amount
+    usage_hours: Amount
+    support_requests: Count
+    account_age_months: Count
+    failed_payments: Count
+    region: Region
+    device_type: Device
+    payment_method: Payment
+    autopay_enabled: Flag
 
 
 class DatasetRowChurn(FeatureVectorChurn):
-    """Строка обучающего датасета: признаки и целевая переменная."""
+    churn: Flag
 
-    churn: int  # 1 - клиент ушёл, 0 - остался
+
+class RawDatasetRow(BaseModel):
+    """Для просмотра CSV до заполнения пропусков. Все колонки обязательны."""
+
+    monthly_fee: Amount | None
+    usage_hours: Amount | None
+    support_requests: Count | None
+    account_age_months: Count | None
+    failed_payments: Count | None
+    region: Region | None
+    device_type: Device | None
+    payment_method: Payment | None
+    autopay_enabled: Flag | None
+    churn: Flag | None
 
 
 class ClassDistribution(BaseModel):

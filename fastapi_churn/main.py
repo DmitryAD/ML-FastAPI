@@ -7,18 +7,24 @@
 from typing import Annotated
 
 from fastapi import FastAPI, Query
+from fastapi.responses import JSONResponse
 
-from dataset import TARGET, class_distribution, load_dataset, to_rows
+from dataset import DatasetError, TARGET, class_distribution, load_dataset, to_rows
 from preprocessing import prepare_data
 from schemas import (
     DatasetInfo,
-    DatasetRowChurn,
+    RawDatasetRow,
     FeatureVectorChurn,
     SplitInfo,
     SplitPart,
 )
 
 app = FastAPI(title="ML Churn Service")
+
+
+@app.exception_handler(DatasetError)
+async def dataset_error(request, exc: DatasetError) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
 
 
 @app.get("/")
@@ -29,7 +35,7 @@ def root() -> dict[str, str]:
 @app.get("/dataset/preview")
 def dataset_preview(
     n: Annotated[int, Query(ge=1, le=100)] = 5,
-) -> list[DatasetRowChurn]:
+) -> list[RawDatasetRow]:
     return to_rows(load_dataset().head(n))
 
 

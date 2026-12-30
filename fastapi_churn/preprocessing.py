@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from dataset import TARGET
+from dataset import TARGET, DatasetError
 
 NUMERIC_FEATURES = [
     "monthly_fee",
@@ -38,6 +38,8 @@ class PreparedData:
 def split_features_target(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
     # строку без целевой переменной для обучения использовать нельзя
     df = df.dropna(subset=[TARGET])
+    if not df[TARGET].isin([0, 1]).all():
+        raise DatasetError("churn должен быть равен 0 или 1.")
     return df[FEATURES], df[TARGET].astype(int)
 
 
@@ -46,6 +48,9 @@ def fill_missing(X: pd.DataFrame, reference: pd.DataFrame) -> pd.DataFrame:
 
     Статистики считаются по reference, а не по самому X.
     """
+    empty = reference.columns[reference.isna().all()].tolist()
+    if empty:
+        raise DatasetError("В train нет значений для полей " + ", ".join(empty))
     fill_values = {
         **reference[NUMERIC_FEATURES].median().to_dict(),
         **reference[CATEGORICAL_FEATURES].mode().iloc[0].to_dict(),
@@ -56,14 +61,21 @@ def fill_missing(X: pd.DataFrame, reference: pd.DataFrame) -> pd.DataFrame:
 def prepare_data(df: pd.DataFrame) -> PreparedData:
     X, y = split_features_target(df)
 
-    # stratify сохраняет долю ушедших клиентов одинаковой в train и test
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=TEST_SIZE,
-        random_state=RANDOM_STATE,
-        stratify=y,
-    )
+    if y.nunique() != 2 or y.value_counts().min() < 2:
+        raise DatasetError("Для разбиения нужно хотя бы две строки каждого класса.")
+    try:
+        X_train, X_test, y_train, y_test = train_test_split(
+            X,
+            y,
+            test_size=TEST_SIZE,
+            random_state=RANDOM_STATE,
+            stratify=y,
+        )
+    except ValueError as exc:
+        raise DatasetError("Недостаточно данных для разбиения 80/20.") from exc
+
+    if y_train.nunique() != 2 or y_test.nunique() != 2:
+        raise DatasetError("При разбиении 80/20 один из классов исчез из выборки.")
 
     # пропуски заполняю после разбиения и только по train, иначе будет утечка из test
     return PreparedData(
